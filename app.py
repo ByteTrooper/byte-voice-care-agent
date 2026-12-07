@@ -17,17 +17,6 @@ from pydantic import BaseModel, Field
 from byte_care.agent import EMERGENCY_WORDS, root_agent
 
 
-# Hugging Face ZeroGPU Spaces refuse to start without a @spaces.GPU function.
-# This app needs no GPU (the model runs on Gemini), so register a no-op to satisfy the check.
-try:
-    import spaces
-
-    @spaces.GPU
-    def _no_gpu_needed() -> None:
-        return None
-except ImportError:
-    pass
-
 APP_NAME = "byte_care"
 app = FastAPI(title="Byte voice-care agent")
 sessions = InMemorySessionService()
@@ -83,5 +72,22 @@ if __name__ == "__main__":  # used by hosts that run `python app.py` (e.g. Huggi
     import os
 
     import uvicorn
+
+    try:
+        # This Space is on ZeroGPU hardware, which only starts if it sees a Gradio app with a
+        # @spaces.GPU function. Byte needs no GPU (Gemini does the thinking), so launch a tiny
+        # placeholder Gradio app on a side port to satisfy that check.
+        import gradio as gr
+        import spaces
+
+        @spaces.GPU
+        def _no_gpu_needed(x: str) -> str:
+            return x
+
+        with gr.Blocks() as _placeholder:
+            gr.Interface(_no_gpu_needed, "text", "text")
+        _placeholder.launch(server_port=7861, prevent_thread_lock=True, quiet=True)
+    except ImportError:
+        pass
 
     uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", 7860)))
