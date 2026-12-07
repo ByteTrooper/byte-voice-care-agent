@@ -16,6 +16,18 @@ from pydantic import BaseModel, Field
 
 from byte_care.agent import EMERGENCY_WORDS, root_agent
 
+
+# Hugging Face ZeroGPU Spaces refuse to start without a @spaces.GPU function.
+# This app needs no GPU (the model runs on Gemini), so register a no-op to satisfy the check.
+try:
+    import spaces
+
+    @spaces.GPU
+    def _no_gpu_needed() -> None:
+        return None
+except ImportError:
+    pass
+
 APP_NAME = "byte_care"
 app = FastAPI(title="Byte voice-care agent")
 sessions = InMemorySessionService()
