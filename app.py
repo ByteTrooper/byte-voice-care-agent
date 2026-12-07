@@ -3,14 +3,16 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import time
 import uuid
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+import httpx
 from google.adk.agents.run_config import RunConfig, StreamingMode
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
@@ -191,9 +193,48 @@ async def warm():
     return {"ok": True, "ms": round((time.perf_counter() - t0) * 1000)}
 
 
+# Optional Fish Audio S3 Pro voice. The key lives only in the FISH_API_KEY secret, never in the repo.
+FISH_URL = "https://api.fish.audio/v1/tts"
+_tts_calls: list[float] = []
+TTS_PER_HOUR = 120  # protects the free credits from abuse of this public demo
+
+
+INDIAN_VOICE = os.environ.get("FISH_VOICE_ID", "b67de7cfa4c6404ba5fb913b564b77dc")  # community voice: young Indian-accent female
+
+
+class TtsIn(BaseModel):
+    text: str = Field(min_length=1, max_length=400)
+    voice: str = "indian"  # "indian" or "default"
+
+
+@app.post("/api/tts")
+async def tts(body: TtsIn):
+    key = os.environ.get("FISH_API_KEY")
+    if not key:
+        raise HTTPException(status_code=503, detail="Fish voice is not configured.")
+    now = time.time()
+    _tts_calls[:] = [t for t in _tts_calls if now - t < 3600]
+    if len(_tts_calls) >= TTS_PER_HOUR:
+        raise HTTPException(status_code=429, detail="Voice limit reached, try again later.")
+    _tts_calls.append(now)
+    try:
+        async with httpx.AsyncClient(timeout=30) as c:
+            r = await c.post(
+                FISH_URL,
+                headers={"Authorization": f"Bearer {key}", "model": "s3-pro", "content-type": "application/json"},
+                json={"text": body.text, "format": "mp3", "latency": "balanced",
+                      **({"reference_id": INDIAN_VOICE} if body.voice == "indian" else {})},
+            )
+    except httpx.HTTPError as e:
+        raise HTTPException(status_code=502, detail=f"Voice service unreachable ({type(e).__name__}).")
+    if r.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"Voice service error {r.status_code}.")
+    return Response(content=r.content, media_type="audio/mpeg", headers={"cache-control": "no-store"})
+
+
 @app.get("/api/health")
 def health():
-    return {"ok": True}
+    return {"ok": True, "fish_voice": bool(os.environ.get("FISH_API_KEY"))}
 
 
 @app.get("/")
