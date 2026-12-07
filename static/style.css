@@ -28,3 +28,10 @@ footer{display:flex;gap:14px;align-items:center;flex-wrap:wrap;color:var(--mute)
 footer a{color:var(--accent);margin-left:auto}
 select{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px}
 .note{color:var(--mute);font-size:12px;margin:0}
+.msg.typing{display:flex;align-items:center;gap:10px}
+.dots{display:inline-flex;gap:5px}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:bounce 1s infinite ease-in-out}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-6px);opacity:1}}
+.status{color:var(--mute);font-size:13px}
+button:disabled{opacity:.5;cursor:default}
