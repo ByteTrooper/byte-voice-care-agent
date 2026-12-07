@@ -23,7 +23,7 @@ FastAPI (app.py)  ->  ADK Runner + InMemorySessionService
                          |
                          v
                   Agent "byte_care" (Gemini)
-                   tools: get_clinic_info, check_availability,
+                   tools: check_availability,
                           book_appointment, cancel_appointment,
                           escalate_to_human
                          |
@@ -36,6 +36,26 @@ FastAPI (app.py)  ->  ADK Runner + InMemorySessionService
 - `app.py`: a thin FastAPI wrapper. It creates a session per caller, injects today's date (Asia/Kolkata) into session state so "tomorrow" and "this Thursday" resolve correctly, and returns the reply, the tool names and the latency.
 - `static/`: the single-page UI with the Byte robot (it listens, thinks and talks).
 - `byte_care/` also works with the ADK dev UI: `adk web` from the repo root.
+
+## Speed: how latency is hidden and cut
+
+Measured on the live free-tier Space (8 mixed questions, `/api/chat`): median 4.0s and worst 7.3s before; median about 1.5s after. Free-tier Gemini still has an occasional slow call (5 to 10s), which the techniques below make feel shorter.
+
+Cut:
+- **Minimal hidden reasoning.** `thinking_level=MINIMAL` on the model. In a side-by-side test (6 questions, 3 variants) median went 4.5s to 1.3s. Capping output length or lowering temperature did not help, so they are not used.
+- **One model round trip for clinic facts.** Hours, address, services and doctors are in the prompt, so no tool call is needed (the old `get_clinic_info` tool is gone).
+- **FAQ cache.** Plain questions about hours, address, services or languages are answered by the server in a few milliseconds with no model call.
+- **Warm start.** The page calls `/api/warm` on load so the model connection is ready before the first message.
+- **Parallel tools.** ADK runs several tool calls from one model turn concurrently. Here the clinic data is in memory, so a tool call itself takes about 0 ms.
+
+Hidden:
+- **Typing animation** (bouncing dots) from the moment you send.
+- **Filler lines** in each language ("One moment, let me check that."), shown and spoken after 0.9s if nothing has arrived, or as soon as a tool starts. Several variants per language, never the same one twice in a row.
+- **Early emergency reply.** If the message contains an emergency word, "call 112 now" is shown and spoken immediately while the model reply is generated.
+- **Sentence-by-sentence speech.** The browser starts speaking as soon as the first sentence is complete.
+- Status text during tool calls ("checking the schedule...").
+
+Tried and dropped: ADK token streaming (`StreamingMode.SSE`) returned an empty reply after tool calls in this ADK version, so `/api/stream` sends events but the model call itself is not token-streamed.
 
 ## Run it locally
 
