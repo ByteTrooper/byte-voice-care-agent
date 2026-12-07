@@ -221,7 +221,7 @@ async def tts(body: TtsIn):
         async with httpx.AsyncClient(timeout=30) as c:
             r = await c.post(
                 FISH_URL,
-                headers={"Authorization": f"Bearer {key}", "model": "s3-pro", "content-type": "application/json"},
+                headers={"Authorization": f"Bearer {key}", "model": os.environ.get("FISH_MODEL", "s3-pro-free"), "content-type": "application/json"},
                 json={"text": body.text, "format": "mp3", "latency": "balanced",
                       **({"reference_id": INDIAN_VOICE} if body.voice == "indian" else {})},
             )
