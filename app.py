@@ -65,3 +65,11 @@ def index():
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+if __name__ == "__main__":  # used by hosts that run `python app.py` (e.g. Hugging Face Spaces)
+    import os
+
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", 7860)))
