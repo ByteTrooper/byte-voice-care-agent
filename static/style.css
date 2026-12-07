@@ -35,3 +35,5 @@ select{background:var(--card);color:var(--text);border:1px solid var(--line);bor
 @keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-6px);opacity:1}}
 .status{color:var(--mute);font-size:13px}
 button:disabled{opacity:.5;cursor:default}
+
+.replay{display:block;margin-top:6px;padding:3px 10px;font-size:12px;background:#1e293b;color:var(--accent);border:1px solid var(--line);border-radius:8px}
