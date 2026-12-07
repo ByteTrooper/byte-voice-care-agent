@@ -5,6 +5,7 @@ import datetime as dt
 import time
 import uuid
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -15,6 +16,13 @@ from google.genai import types
 from pydantic import BaseModel, Field
 
 from byte_care.agent import EMERGENCY_WORDS, root_agent
+
+
+CLINIC_TZ = ZoneInfo("Asia/Kolkata")
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(CLINIC_TZ)
 
 
 APP_NAME = "byte_care"
@@ -36,7 +44,7 @@ async def chat(body: ChatIn):
     if not await sessions.get_session(app_name=APP_NAME, user_id=user, session_id=sid):
         await sessions.create_session(
             app_name=APP_NAME, user_id=user, session_id=sid,
-            state={"today": dt.date.today().isoformat(), "weekday": dt.date.today().strftime("%A")},
+            state={"today": _now().date().isoformat(), "weekday": _now().strftime("%A")},
         )
     msg = types.Content(role="user", parts=[types.Part(text=body.text)])
     t0 = time.perf_counter()
