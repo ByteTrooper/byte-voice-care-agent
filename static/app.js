@@ -37,7 +37,7 @@ function pickFiller() {
 function sayFiller(bubble) {
   const f = pickFiller();
   bubble.querySelector(".status").textContent = f;
-  if ($("speak").checked && "speechSynthesis" in window) {
+  if ($("speak").checked && !useFish() && "speechSynthesis" in window) {
     const u = new SpeechSynthesisUtterance(f); u.lang = $("lang").value; u.rate = 1.05;
     u.onstart = () => mode("talking"); u.onend = () => { if (!speechSynthesis.speaking) mode("thinking"); };
     speechSynthesis.speak(u);
@@ -53,7 +53,7 @@ function typingBubble() {
 // Speak sentence by sentence while the reply is still streaming in.
 let spoken = 0;
 function speakChunk(full, final) {
-  if (!$("speak").checked || !("speechSynthesis" in window)) return;
+  if (!$("speak").checked || useFish() || !("speechSynthesis" in window)) return;
   const rest = full.slice(spoken);
   const m = final ? [rest] : rest.match(/^[\s\S]*?[.!?।]\s/);
   if (!m || !m[0].trim()) return;
@@ -65,6 +65,34 @@ function speakChunk(full, final) {
   speechSynthesis.speak(u);
 }
 
+
+// Fish Audio S3 Pro voice (server proxies the API so the key stays secret).
+let fishAudio = null;
+async function fishSpeak(text, btn) {
+  if (fishAudio) { fishAudio.pause(); fishAudio = null; }
+  const t0 = performance.now();
+  if (btn) btn.textContent = "…";
+  mode("thinking");
+  try {
+    const r = await fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 400), voice: $("engine").value === "fish-default" ? "default" : "indian" }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status);
+    const url = URL.createObjectURL(await r.blob());
+    $("stat").textContent = "Fish voice ready in " + ((performance.now() - t0) / 1000).toFixed(1) + "s";
+    fishAudio = new Audio(url);
+    fishAudio.onplay = () => mode("talking");
+    fishAudio.onended = fishAudio.onerror = () => mode("");
+    await fishAudio.play();
+  } catch (e) { mode(""); $("stat").textContent = "Fish voice: " + e.message; }
+  finally { if (btn) btn.textContent = "🐟 replay in Fish voice"; }
+}
+function addReplay(bubble, text) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "replay"; b.textContent = "🐟 replay in Fish voice";
+  b.onclick = () => fishSpeak(text, b);
+  bubble.appendChild(b);
+}
+const useFish = () => $("engine").value.startsWith("fish");
+
 let busy = false;
 async function send(text) {
   text = text.trim();
@@ -73,7 +101,7 @@ async function send(text) {
   add("me", text);
   $("text").value = "";
   mode("thinking");
-  speechSynthesis.cancel(); spoken = 0;
+  speechSynthesis.cancel(); spoken = 0; if (fishAudio) { fishAudio.pause(); fishAudio = null; }
   const t0 = performance.now();
   const bubble = typingBubble();
   let reply = "", got = false, fillerDone = false;
@@ -97,7 +125,7 @@ async function send(text) {
         else if (ev.type === "tool") {
           if (!fillerDone) { fillerDone = true; sayFiller(bubble); }
           else bubble.querySelector(".status").textContent = TOOL_LABEL[ev.name] || "working…";
-        } else if (ev.type === "early") { fillerDone = true; add("bot", ev.text); if ($("speak").checked) { const u = new SpeechSynthesisUtterance(ev.text); u.lang = $("lang").value; speechSynthesis.speak(u); } }
+        } else if (ev.type === "early") { fillerDone = true; add("bot", ev.text); if ($("speak").checked && !useFish()) { const u = new SpeechSynthesisUtterance(ev.text); u.lang = $("lang").value; speechSynthesis.speak(u); } }
         else if (ev.type === "delta") {
           if (!got) { got = true; clearTimeout(fillerTimer); if (spoken === 0) speechSynthesis.cancel(); bubble.className = "msg bot"; bubble.textContent = ""; $("stat").textContent = "first words: " + ((performance.now() - t0) / 1000).toFixed(1) + "s"; }
           reply += ev.text; bubble.textContent = reply; log.scrollTop = log.scrollHeight;
@@ -113,7 +141,8 @@ async function send(text) {
     }
     if (!got) { bubble.className = "msg bot"; bubble.textContent = "(no reply)"; }
     speakChunk(reply, true);
-    if (!speechSynthesis.speaking) mode("");
+    if (got && reply.trim()) { addReplay(bubble, reply.trim()); if ($("speak").checked && useFish()) fishSpeak(reply.trim()); }
+    if (!speechSynthesis.speaking && !fishAudio) mode("");
   } catch (e) {
     mode("");
     bubble.className = "msg bot"; bubble.textContent = "Sorry, I hit a problem: " + e.message;
